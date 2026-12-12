@@ -63,6 +63,7 @@ uint8_t     tdo_aif_get_priority(void *buf);
 uint8_t     tdo_aif_get_subsystype(void *buf);
 uint8_t     tdo_aif_get_type(void *buf);
 uint8_t     tdo_aif_get_version(void *buf);
+uint8_t     tdo_aif_get_revision(const void *buf_);
 uint8_t     tdo_aif_get_flags(void *buf);
 uint8_t     tdo_aif_get_osversion(void *buf);
 uint8_t     tdo_aif_get_osrevision(void *buf);

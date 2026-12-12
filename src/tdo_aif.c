@@ -18,6 +18,7 @@
 
 #include "tdo_aif.h"
 
+#include <assert.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -347,6 +348,15 @@ tdo_aif_get_version(void *buf_)
   return get_byte(buf_,VERSION_OFFSET);
 }
 
+
+uint8_t
+tdo_aif_get_revision(const void *buf_)
+{
+  assert(buf_ != NULL);
+  return get_byte(buf_,REVISION_OFFSET);
+}
+
+
 uint8_t
 tdo_aif_get_flags(void *buf_)
 {
@@ -473,6 +483,7 @@ tdo_aif_reset(void   *buf_,
   tdo_aif_set_subsystype(buf_,0x00);
   tdo_aif_set_type(buf_,0x00);
   tdo_aif_set_version(buf_,0x00);
+  tdo_aif_set_revision(buf_,0x00);
   tdo_aif_set_flags(buf_,0x00);
   tdo_aif_set_osversion(buf_,0x18);
   tdo_aif_set_osrevision(buf_,0x00);
@@ -627,6 +638,9 @@ tdo_aif_print(FILE *output_,
 
   b = tdo_aif_get_version(buf_);
   fprintf(output_,"  version: 0x%.2x (%d)\n",b,b);
+
+  b = tdo_aif_get_revision(buf_);
+  fprintf(output_,"  revision: 0x%.2x (%d)\n",b,b);
 
   b = tdo_aif_get_flags(buf_);
   fprintf(output_,

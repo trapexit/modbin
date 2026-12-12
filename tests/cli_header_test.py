@@ -50,6 +50,16 @@ def check_debug(command, image):
         assert f"  debugging {state}: 0x{instruction:08x}" in display.splitlines(), display
 
 
+def check_revision(command, image):
+    output, display = run_cli(
+        command, image, "--version=23", "--revision=171", "--osrevision=42"
+    )
+    assert output[0x95] == 171, output[0x95]
+    assert "  revision: 0xab (171)" in display.splitlines(), display
+    reset, _ = run_cli(command, output, "--reset")
+    assert reset[0x95] == 0, reset[0x95]
+
+
 def main():
     command = sys.argv[1:]
     if not command:
@@ -58,6 +68,7 @@ def main():
     image[WORKSPACE_FIELD] = 0x40
     check_time(command, image)
     check_debug(command, image)
+    check_revision(command, image)
 
 
 if __name__ == "__main__":
