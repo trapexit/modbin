@@ -72,7 +72,7 @@ int
 main(int    argc_,
      char **argv_)
 {
-  int rv;
+  int rv = 0;
   void *file_buf;
   size_t file_size;
   uint32_t workspace = 0;
