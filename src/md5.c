@@ -34,27 +34,8 @@
   (a)  = ROTATE_LEFT(a,s);                      \
   (a) += (b);
 
-/*
- * SET reads 4 input bytes in little-endian byte order and stores them in a
- * properly aligned word in host byte order.
- *
- * The check for little-endian architectures that tolerate unaligned memory
- * accesses is just an optimization.  Nothing will break if it fails to detect
- * a suitable architecture.
- *
- * Unfortunately, this optimization may be a C strict aliasing rules violation
- * if the caller's data buffer has effective type that cannot be aliased by
- * MD5_u32plus.  In practice, this problem may occur if these MD5 routines are
- * inlined into a calling function, or with future and dangerously advanced
- * link-time optimizations.  For the time being, keeping these MD5 routines in
- * their own translation unit avoids the problem.
- */
-#if defined(__i386__) || defined(__x86_64__) || defined(__vax__)
-#define SET(n)                                  \
-  (*(md5_u32_t*)&ptr[(n) * 4])
-#define GET(n)                                  \
-  SET(n)
-#else
+// Decode bytes on every host. The input need not be aligned or have
+// a word effective type, even when the compiler inlines this under LTO.
 #define SET(n)                                                  \
   (ctx_->block[(n)] =                                            \
    (((((md5_u32_t)ptr[(((n) * 4) + 0)]) << 0x00) |                 \
@@ -63,7 +44,6 @@
      (((md5_u32_t)ptr[(((n) * 4) + 3)]) << 0x18))))
 #define GET(n)                                                  \
   (ctx_->block[(n)])
-#endif
 
 /*
  * This processes one or more 64-byte data blocks, but does NOT update the bit
