@@ -240,22 +240,15 @@ tdo_aif_set_sig_size(void     *buf_,
   set_word(buf_,SIG_SIZE_OFFSET,val_);
 }
 
+
 void
 tdo_aif_set_name(void       *buf_,
                  const char *val_)
 {
-  char *buf = buf_;
-  size_t len;
+  char *name = &((char*)buf_)[NAME_OFFSET];
 
-  len = strlen(val_);
-  if(len > (NAME_SIZE - 1))
-    len = (NAME_SIZE - 1);
-
-  memset(&buf[NAME_OFFSET],0,NAME_SIZE);
-  strncpy(&buf[NAME_OFFSET],val_,len);
-  for(size_t i = len; i < NAME_SIZE; i++)
-    buf[NAME_OFFSET + i] = '\0';
-
+  strncpy(name,val_,(NAME_SIZE - 1));
+  name[NAME_SIZE - 1] = '\0';
   tdo_aif_set_3do_flag(buf_);
 }
 

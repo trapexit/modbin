@@ -98,6 +98,17 @@ def check_unsigned_fields(command, image):
         assert f"  {field}: 0x{value:08x} ({value})" in display.splitlines(), display
 
 
+def check_name(command, image):
+    fixture = image.copy()
+    fixture[0xC0:0xE0] = b"x" * 31 + b"\0"
+    fixture[0xE0:0xE4] = b"\x01\x02\x03\x04"
+    for name in ("new", "a" * 31, "b" * 32):
+        output, _ = run_cli(command, fixture, f"--name={name}")
+        expected = name[:31].encode().ljust(32, b"\0")
+        assert output[0xC0:0xE0] == expected, output[0xC0:0xE0]
+        assert output[0xE0:0xE4] == fixture[0xE0:0xE4], name
+
+
 def main():
     command = sys.argv[1:]
     if not command:
@@ -110,6 +121,7 @@ def main():
     check_marker(command, image)
     check_flags(command, image)
     check_unsigned_fields(command, image)
+    check_name(command, image)
 
 
 if __name__ == "__main__":
