@@ -808,9 +808,11 @@ tdo_aif_compress(const uint8_t  *in_,
   uint32_t  sig_offset;
   uint32_t  sig_size;
   size_t    body_end;
+  const uint8_t *body;
   size_t    raw_body_size;
   size_t    body_size;
-  uint8_t  *body_buf   = NULL;
+  uint8_t  *padded_body = NULL;
+  int       body_status;
   uint8_t  *decomp_buf = NULL;
   size_t    decomp_buf_size = 0;
   uint8_t  *stream     = NULL;
@@ -861,20 +863,24 @@ tdo_aif_compress(const uint8_t  *in_,
       return declined_image(orig_in, orig_size, out_, out_size_, TdoAifCompressStatus_DECLINED_UNSAFE);
     }
 
-  /* --- Prepare padded body (must be a multiple of 4) ----------- */
-  raw_body_size = body_end - AIF_HEADER_SIZE;
+  // Borrow aligned bytes from the original or decompressed image.
+  body          = (in_ + AIF_HEADER_SIZE);
+  raw_body_size = (body_end - AIF_HEADER_SIZE);
   body_size     = PAD_UP(raw_body_size, WORD_SIZE);
 
-  body_buf = (uint8_t*)malloc(body_size ? body_size : 1);
-  if(body_buf == NULL)
-    goto fail;
-  if(raw_body_size)
-    memcpy(body_buf, in_ + AIF_HEADER_SIZE, raw_body_size);
-  if(body_size > raw_body_size)
-    memset(body_buf + raw_body_size, 0, body_size - raw_body_size);
+  if(body_size != raw_body_size)
+    {
+      padded_body = malloc(body_size);
+      if(padded_body == NULL)
+        goto fail;
+      memcpy(padded_body, body, raw_body_size);
+      memset((padded_body + raw_body_size), 0, (body_size - raw_body_size));
+      body = padded_body;
+    }
 
-  /* --- Compress body ------------------------------------------- */
-  if(tdo_aif_compress_body(body_buf, body_size, &stream, &stream_size) != 0)
+  body_status = tdo_aif_compress_body(body, body_size, &stream, &stream_size);
+  free(padded_body);
+  if(body_status != 0)
     goto fail;
 
   /* Pad the compressed stream to a 4-byte boundary so the stub
@@ -920,7 +926,6 @@ tdo_aif_compress(const uint8_t  *in_,
 
   if(status != TdoAifCompressStatus_OK)
     {
-      free(body_buf);
       free(stream);
       free(decomp_buf);
       return declined_image(orig_in, orig_size, out_, out_size_, status);
@@ -957,7 +962,6 @@ tdo_aif_compress(const uint8_t  *in_,
       /* sig_size field unchanged. */
     }
 
-  free(body_buf);
   free(stream);
   free(decomp_buf);
 
@@ -966,7 +970,6 @@ tdo_aif_compress(const uint8_t  *in_,
   return TdoAifCompressStatus_OK;
 
  fail:
-  free(body_buf);
   free(stream);
   free(decomp_buf);
   return TdoAifCompressStatus_ERROR;

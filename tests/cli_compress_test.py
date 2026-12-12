@@ -95,7 +95,7 @@ def main():
         check_loader(command, directory)
         # Zeroes need 100 stream header bytes plus one byte per word. At 656
         # bytes the encoded stream and stub exactly equal the original body.
-        for size in (652, 656):
+        for size in (0, 652, 656):
             check_declined(command, directory, image(bytes(size)), f"growth-{size}",
                            "would not be smaller")
 
@@ -104,8 +104,11 @@ def main():
         suffix = bytes(b for x in range(1, 65) for y in range(65, 193) for b in (x, y))
         check_declined(command, directory, image(bytes(32768) + suffix), "write-ahead")
 
-        body = b"abcd" * 1024 + b"z"
         signature = bytes(range(64))
+        aligned = image(bytes(range(256)) * 16, signature=signature)
+        check_round_trip(command, directory, aligned, aligned, "aligned-signed")
+
+        body = b"abcd" * 1024 + b"z"
         original = image(body, signature=signature)
         expected = image(body + bytes(3), ro=HEADER_BYTES + len(body), signature=signature)
         check_round_trip(command, directory, original, expected, "padded-signed")
