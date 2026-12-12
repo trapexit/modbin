@@ -31,7 +31,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 
-#define MODBIN_VERSION "1.4.0"
+#define MODBIN_VERSION "1.5.0"
 
 static
 struct simple_opt*
