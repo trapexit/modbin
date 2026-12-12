@@ -59,10 +59,6 @@
 #define TASKNODE   5
 #define DEVICENODE 15
 
-#define FLAG_PRIVILEGE  0x02
-#define FLAG_USERAPP    0x04
-#define FLAG_NORESETOK  0x10
-#define FLAG_DATADISCOK 0x20
 
 static
 void
@@ -363,36 +359,44 @@ tdo_aif_get_flags(void *buf_)
   return get_byte(buf_,FLAGS_OFFSET);
 }
 
-const
-char*
-tdo_aif_get_flags_str(uint8_t b_)
+
+static
+void
+_print_flags(FILE   *output_,
+             uint8_t flags_)
 {
-  switch(b_)
+  // Portfolio _3DO_Flags in bit order, starting at the least significant bit.
+  static const char *const names[] =
     {
-    case 0:
-      return "none";
-    case FLAG_PRIVILEGE:
-      return "privilege";
-    case FLAG_USERAPP:
-      return "userapp";
-    case FLAG_NORESETOK:
-      return "noresetok";
-    case FLAG_DATADISCOK:
-      return "datadiscok";
-    case FLAG_PRIVILEGE|FLAG_USERAPP:
-      return "privilege,userapp";
-    case FLAG_NORESETOK|FLAG_DATADISCOK:
-      return "NORESETOK,datadiscok";
-    case FLAG_PRIVILEGE|FLAG_USERAPP|FLAG_DATADISCOK:
-      return "privilege,userapp,datadiscok";
-    case FLAG_PRIVILEGE|FLAG_USERAPP|FLAG_NORESETOK:
-      return "privilege,userapp,noresetok";
-    case FLAG_PRIVILEGE|FLAG_USERAPP|FLAG_NORESETOK|FLAG_DATADISCOK:
-      return "privilege,userapp,noresetok,datadiscok";
+      "permstack",
+      "privilege",
+      "userapp",
+      "lunch",
+      "noresetok",
+      "datadiscok"
+    };
+  unsigned unknown = flags_;
+  const char *separator = "";
+
+  fprintf(output_,"  flags: 0x%.2x (%d) [",flags_,flags_);
+  if(flags_ == 0)
+    fputs("none",output_);
+  for(size_t i = 0; i < (sizeof(names) / sizeof(names[0])); i++)
+    {
+      const unsigned mask = (1U << i);
+
+      if((flags_ & mask) == 0)
+        continue;
+      fprintf(output_,"%s%s",separator,names[i]);
+      separator = ",";
+      unknown &= ~mask;
     }
 
-  return ":unknown:";
+  if(unknown != 0)
+    fprintf(output_,"%sunknown:0x%.2x",separator,unknown);
+  fputs("]\n",output_);
 }
+
 
 uint8_t
 tdo_aif_get_osversion(void *buf_)
@@ -642,12 +646,7 @@ tdo_aif_print(FILE *output_,
   b = tdo_aif_get_revision(buf_);
   fprintf(output_,"  revision: 0x%.2x (%d)\n",b,b);
 
-  b = tdo_aif_get_flags(buf_);
-  fprintf(output_,
-          "  flags: 0x%.2x (%d) [%s]\n",
-          b,
-          b,
-          tdo_aif_get_flags_str(b));
+  _print_flags(output_,tdo_aif_get_flags(buf_));
 
   b = tdo_aif_get_osversion(buf_);
   fprintf(output_,"  osversion: 0x%.2x (%d)\n",b,b);

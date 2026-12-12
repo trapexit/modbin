@@ -67,6 +67,22 @@ def check_marker(command, image):
         assert ("3DO header:" in display.splitlines()) == marked, display
 
 
+def check_flags(command, image):
+    for flags, names in (
+        (0, "none"),
+        (0x01, "permstack"),
+        (0x08, "lunch"),
+        (0x12, "privilege,noresetok"),
+        (0x30, "noresetok,datadiscok"),
+        (0x3F, "permstack,privilege,userapp,lunch,noresetok,datadiscok"),
+        (0x80, "unknown:0x80"),
+        (0xC4, "userapp,unknown:0xc0"),
+    ):
+        _, display = run_cli(command, image, f"--flags={flags}")
+        expected = f"  flags: 0x{flags:02x} ({flags}) [{names}]"
+        assert expected in display.splitlines(), display
+
+
 def main():
     command = sys.argv[1:]
     if not command:
@@ -77,6 +93,7 @@ def main():
     check_debug(command, image)
     check_revision(command, image)
     check_marker(command, image)
+    check_flags(command, image)
 
 
 if __name__ == "__main__":
