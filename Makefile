@@ -60,7 +60,7 @@ DEPS = $(OBJS:.o=.d) $(TEST_OBJS:.o=.d) $(KEY_TEST_OBJS:.o=.d)
 
 all: $(OUTPUT)
 
-$(OUTPUT): builddir $(OBJS)
+$(OUTPUT): $(OBJS)
 	$(CXX) $(CXXFLAGS) -o $(OUTPUT) $(OBJS) $(LDFLAGS)
 
 test: $(OUTPUT) $(TEST_OUTPUT) $(KEY_TEST_OUTPUT)
@@ -87,10 +87,10 @@ $(BUILDDIR)/tdo_keys_ndebug.c.o: src/tdo_keys.c | builddir
 strip: $(OUTPUT)
 	$(STRIP) --strip-all $(OUTPUT)
 
-$(BUILDDIR)/%.c.o: src/%.c
+$(BUILDDIR)/%.c.o: src/%.c | builddir
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
-$(BUILDDIR)/%.cpp.o: src/%.cpp
+$(BUILDDIR)/%.cpp.o: src/%.cpp | builddir
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
 
 clean:
