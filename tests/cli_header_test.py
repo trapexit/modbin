@@ -1,0 +1,53 @@
+"""Check 3DO header edits and display through the real CLI."""
+
+from datetime import datetime, timezone
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+
+from workspace_test import WORKSPACE_FIELD, make_image, word
+
+
+def run_cli(command, image, *options):
+    environment = dict(os.environ, TZ="UTC", LC_ALL="C")
+    environment["UBSAN_OPTIONS"] = environment.get("UBSAN_OPTIONS", "") + ":halt_on_error=1"
+    with tempfile.TemporaryDirectory(prefix="modbin-header-") as temporary:
+        source = Path(temporary) / "input.aif"
+        target = Path(temporary) / "output.aif"
+        source.write_bytes(image)
+        result = subprocess.run(
+            [*command, *options, str(source), str(target)],
+            capture_output=True,
+            text=True,
+            env=environment,
+        )
+        assert result.returncode == 0, result
+        return target.read_bytes(), result.stdout
+
+
+def check_time(command, image):
+    _, display = run_cli(command, image)
+    assert "  time: 0 [Fri Jan  1 00:00:00 1993]" in display.splitlines(), display
+
+    epoch = int(datetime(1993, 1, 1, tzinfo=timezone.utc).timestamp())
+    before = int(time.time())
+    output, _ = run_cli(command, image, "--time")
+    after = int(time.time())
+    stamped = word(output, 0xE0) + epoch
+    assert before <= stamped <= after, (before, stamped, after)
+
+
+def main():
+    command = sys.argv[1:]
+    if not command:
+        raise SystemExit("usage: cli_header_test.py [runner ...] modbin")
+    image = bytearray(make_image())
+    image[WORKSPACE_FIELD] = 0x40
+    check_time(command, image)
+
+
+if __name__ == "__main__":
+    main()

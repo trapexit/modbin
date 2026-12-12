@@ -45,7 +45,8 @@
 #define NAME_SIZE         32
 #define TIME_OFFSET       (NAME_OFFSET + NAME_SIZE)
 
-#define SECONDS_PER_YEAR (365 * 24 * 60 * 60)
+// Unix seconds at 1993-01-01 00:00:00 GMT, the Portfolio epoch.
+#define TDO_EPOCH_UNIX_SECONDS INT64_C(725846400)
 
 #define TDO_HEADER_VALUE 0x40
 #define DEBUG_VALUE      0xEF00010A
@@ -260,16 +261,21 @@ tdo_aif_set_name(void       *buf_,
   tdo_aif_set_3do_flag(buf_);
 }
 
+
 void
 tdo_aif_set_time(void *buf_)
 {
-  uint32_t t;
+  const time_t now = time(NULL);
 
-  t = time(NULL);
-  t -= ((1993 - 1970) * SECONDS_PER_YEAR);
+  if((now < TDO_EPOCH_UNIX_SECONDS) || ((now - TDO_EPOCH_UNIX_SECONDS) > UINT32_MAX))
+    {
+      fprintf(stderr,"WARNING: cannot represent current time in the 3DO header\n");
+      return;
+    }
 
-  set_word(buf_,TIME_OFFSET,t);
+  set_word(buf_,TIME_OFFSET,(uint32_t)(now - TDO_EPOCH_UNIX_SECONDS));
 }
+
 
 uint8_t
 tdo_aif_get_3do_flag(void *buf_)
@@ -433,21 +439,24 @@ tdo_aif_get_time(void *buf_)
   return get_word(buf_,TIME_OFFSET);
 }
 
+
+const
 char*
 tdo_aif_get_time_str(void *buf_)
 {
-  time_t t;
+  const int64_t seconds = (TDO_EPOCH_UNIX_SECONDS + tdo_aif_get_time(buf_));
+  const time_t t = (time_t)seconds;
   char *str;
 
-  t  = tdo_aif_get_time(buf_);
-  t += ((1993 - 1970) * SECONDS_PER_YEAR);
-
+  if(t != seconds)
+    return "out of range";
   str = ctime(&t);
-
-  str[strlen(str) - 1] = '\0';
-
+  if(str == NULL)
+    return "unavailable";
+  str[strcspn(str,"\n")] = '\0';
   return str;
 }
+
 
 void
 tdo_aif_reset_debug(void *buf_)
