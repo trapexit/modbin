@@ -58,6 +58,9 @@ struct simple_opt {
 	 * string possibilities against which an option's argument is matched */
 	const char **string_set;
 
+  // Required for SIMPLE_OPT_UNSIGNED. Check each occurrence before storing it.
+  unsigned long unsigned_max;
+
 	/* values assigned upon successful option parse */
 	bool was_seen;
 	bool arg_is_stored;
@@ -173,17 +176,24 @@ strmatch_out:
 
 		return true;
 
-	case SIMPLE_OPT_UNSIGNED:
-		if (s[0] == '-' || s[0] == '+')
-			return false;
+    case SIMPLE_OPT_UNSIGNED:
+      {
+        unsigned long value;
 
-		errno = 0;
-		o->val.v_unsigned = strtoul(s, &cp, 0);
+        // strtoul accepts signs after whitespace and negates modulo ULONG_MAX + 1.
+        while(isspace((unsigned char)*s))
+          s++;
+        if((*s == '-') || (*s == '+'))
+          return false;
 
-		if (cp == s || *cp != '\0' || errno)
-			return false;
+        errno = 0;
+        value = strtoul(s, &cp, 0);
+        if((cp == s) || (*cp != '\0') || (errno != 0) || (value > o->unsigned_max))
+          return false;
 
-		return true;
+        o->val.v_unsigned = value;
+        return true;
+      }
 
 	case SIMPLE_OPT_DOUBLE:
 		errno = 0;
@@ -837,10 +847,12 @@ static void simple_opt_print_error(FILE *f, unsigned width, char *command_name,
 		case SIMPLE_OPT_INT:
 			rval = snprintf(print_buffer, size,"expected integer value");
 			break;
-		case SIMPLE_OPT_UNSIGNED:
-			rval = snprintf(print_buffer, size,
-					"expected unsigned integer value");
-			break;
+      case SIMPLE_OPT_UNSIGNED:
+        rval = snprintf(print_buffer,
+                        size,
+                        "expected unsigned integer value (0..%lu)",
+                        result.option->unsigned_max);
+        break;
 		case SIMPLE_OPT_DOUBLE:
 			rval = snprintf(print_buffer, size,
 					"expected floating-point value");

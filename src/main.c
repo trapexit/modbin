@@ -42,12 +42,13 @@
     .description = (description_)             \
   }
 
-#define UINT_OPTION(name_, description_)      \
-  {                                           \
-    .type            = SIMPLE_OPT_UNSIGNED,   \
-    .long_name       = (name_),               \
-    .arg_is_required = true,                  \
-    .description     = (description_)         \
+#define UINT_OPTION(name_, max_, description_) \
+  {                                            \
+    .type            = SIMPLE_OPT_UNSIGNED,    \
+    .long_name       = (name_),                \
+    .arg_is_required = true,                   \
+    .unsigned_max    = (max_),                 \
+    .description     = (description_)          \
   }
 
 // The enum order controls help output, not the order in which edits are applied.
@@ -105,18 +106,20 @@ static struct simple_opt g_OPTIONS[] =
     [Option_NODEBUG]    = FLAG_OPTION("nodebug", "disable debugging"),
     [Option_COMPRESS]   = FLAG_OPTION("compress", "compress executable"),
     [Option_DECOMPRESS] = FLAG_OPTION("decompress", "decompress executable"),
-    [Option_WORKSPACE]  = UINT_OPTION("workspace", "set full AIF workspace word (0..4294967295)"),
-    [Option_REVISION]   = UINT_OPTION("revision", "set revision number (0..255)"),
-    [Option_SUBSYSTYPE] = UINT_OPTION("subsystype", "set folio subtype"),
-    [Option_TYPE]       = UINT_OPTION("type", "set folio node type"),
-    [Option_PRI]        = UINT_OPTION("pri", "set priority"),
-    [Option_VERSION]    = UINT_OPTION("version", "set version number"),
-    [Option_FLAGS]      = UINT_OPTION("flags", "set app flags"),
-    [Option_OSVERSION]  = UINT_OPTION("osversion", "set OS_version number"),
-    [Option_OSREVISION] = UINT_OPTION("osrevision", "set OS_revision number"),
-    [Option_STACK]      = UINT_OPTION("stack", "set stack size"),
-    [Option_FREESPACE]  = UINT_OPTION("freespace", "set freespace"),
-    [Option_MAXUSECS]   = UINT_OPTION("maxusecs", "set maximum usecs"),
+    [Option_WORKSPACE]  = UINT_OPTION("workspace",
+                                      UINT32_MAX,
+                                      "set full AIF workspace word (0..4294967295)"),
+    [Option_REVISION]   = UINT_OPTION("revision", UINT8_MAX, "set revision number (0..255)"),
+    [Option_SUBSYSTYPE] = UINT_OPTION("subsystype", UINT8_MAX, "set folio subtype"),
+    [Option_TYPE]       = UINT_OPTION("type", UINT8_MAX, "set folio node type"),
+    [Option_PRI]        = UINT_OPTION("pri", UINT8_MAX, "set priority"),
+    [Option_VERSION]    = UINT_OPTION("version", UINT8_MAX, "set version number"),
+    [Option_FLAGS]      = UINT_OPTION("flags", UINT8_MAX, "set app flags"),
+    [Option_OSVERSION]  = UINT_OPTION("osversion", UINT8_MAX, "set OS_version number"),
+    [Option_OSREVISION] = UINT_OPTION("osrevision", UINT8_MAX, "set OS_revision number"),
+    [Option_STACK]      = UINT_OPTION("stack", UINT32_MAX, "set stack size"),
+    [Option_FREESPACE]  = UINT_OPTION("freespace", UINT32_MAX, "set freespace"),
+    [Option_MAXUSECS]   = UINT_OPTION("maxusecs", UINT32_MAX, "set maximum usecs"),
     [Option_NAME] =
       {
         .type            = SIMPLE_OPT_STRING,
