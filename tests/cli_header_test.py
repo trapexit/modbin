@@ -40,6 +40,16 @@ def check_time(command, image):
     assert before <= stamped <= after, (before, stamped, after)
 
 
+def check_debug(command, image):
+    for option, state, instruction in (
+        ("--debug", "enabled", 0xEF00010A),
+        ("--nodebug", "disabled", 0xE1A02002),
+    ):
+        output, display = run_cli(command, image, option)
+        assert word(output, 0x40) == instruction, option
+        assert f"  debugging {state}: 0x{instruction:08x}" in display.splitlines(), display
+
+
 def main():
     command = sys.argv[1:]
     if not command:
@@ -47,6 +57,7 @@ def main():
     image = bytearray(make_image())
     image[WORKSPACE_FIELD] = 0x40
     check_time(command, image)
+    check_debug(command, image)
 
 
 if __name__ == "__main__":

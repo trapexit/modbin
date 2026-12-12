@@ -598,10 +598,10 @@ tdo_aif_print(FILE *output_,
   switch(w)
     {
     case DEBUG_VALUE:
-      fprintf(output_,"  debugging disabled: 0x%.8x\n",w);
+      fprintf(output_,"  debugging enabled: 0x%.8x\n",w);
       break;
     case NODEBUG_VALUE:
-      fprintf(output_,"  debugging enabled: 0x%.8x\n",w);
+      fprintf(output_,"  debugging disabled: 0x%.8x\n",w);
       break;
     default:
       fprintf(output_,"  debugging not set: 0x%.8x\n",w);
