@@ -16,6 +16,9 @@
   OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 */
 
+// simple-opt stores only positional arguments: input and optional output.
+#define SIMPLE_OPT_MAX_ARGC 2
+
 #include "fileio.h"
 #include "md5.h"
 #include "simple-opt.h"
@@ -110,7 +113,7 @@ main(int    argc_,
     }
 
   input_file  = result.argv[0];
-  output_file = ((result.argc == 2) ? result.argv[1] : NULL);
+  output_file = (result.argc > 1) ? result.argv[1] : NULL;
 
   file_buf = fileio_read_all(input_file,&file_size);
   if(file_buf == NULL)

@@ -28,6 +28,18 @@ def check_inspection(command, source):
     assert source.read_bytes() == original
 
 
+def check_positionals(command, source):
+    target = source.with_name("copy.aif")
+    extra = source.with_name("extra.aif")
+    for args in ((source, target, extra), (source, "--", target, extra)):
+        result = run_cli(command, *args, expected=1)
+        assert "too many" in result.stderr and not result.stdout, result
+        assert not target.exists() and not extra.exists()
+
+    run_cli(command, "--", source, target)
+    assert target.read_bytes() == source.read_bytes()
+
+
 def main():
     command = sys.argv[1:]
     if not command:
@@ -36,6 +48,7 @@ def main():
         source = Path(temporary) / "input.aif"
         source.write_bytes(make_image())
         check_inspection(command, source)
+        check_positionals(command, source)
 
 
 if __name__ == "__main__":

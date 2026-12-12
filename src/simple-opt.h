@@ -440,6 +440,12 @@ static struct simple_opt_result simple_opt_parse(int argc, char **argv,
 
 	/* copy anything that follows -- into r.argv */
 
+  if((argc - i) > (SIMPLE_OPT_MAX_ARGC - r.argc))
+    {
+      r.result_type = SIMPLE_OPT_RESULT_TOO_MANY_ARGS;
+      return r;
+    }
+
 	for (; i < argc; i++, r.argc++)
 		r.argv[r.argc] = argv[i];
 
