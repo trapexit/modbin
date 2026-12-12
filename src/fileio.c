@@ -33,6 +33,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define MAX_INPUT_BYTES (16L * (1024L * 1024L))
+
 #ifdef _WIN32
 #define CREATE_FLAGS (_O_CREAT | _O_EXCL | _O_WRONLY | _O_BINARY)
 #define CREATE_MODE (_S_IREAD | _S_IWRITE)
@@ -76,11 +78,15 @@ char *
 fileio_read_all(const char *filepath_,
                 size_t     *size_)
 {
-  void *buf;
-  size_t size;
+  int result;
   FILE *file;
-  size_t rv;
+  char *buf;
+  size_t size;
+  size_t count;
+  long length = -1;
 
+  assert(filepath_ != NULL);
+  assert(size_ != NULL);
   file = fopen(filepath_,"rb");
   if(file == NULL)
     {
@@ -91,9 +97,19 @@ fileio_read_all(const char *filepath_,
       return NULL;
     }
 
-  fseek(file,0,SEEK_END);
-  size = ftell(file);
-  if(size > (1024*1024*16))
+  result = fseek(file,0,SEEK_END);
+  if(result == 0)
+    length = ftell(file);
+  if(length >= 0)
+    result = fseek(file,0,SEEK_SET);
+  if((result != 0) || (length < 0))
+    {
+      fprintf(stderr,"ERROR: failed to seek input file '%s' - %s\n",filepath_,strerror(errno));
+      fclose(file);
+      return NULL;
+    }
+
+  if(length > MAX_INPUT_BYTES)
     {
       fprintf(stderr,
               "ERROR: input file too large and unlikely to be legitimate - '%s'\n",
@@ -102,8 +118,7 @@ fileio_read_all(const char *filepath_,
       return NULL;
     }
 
-  fseek(file,0,SEEK_SET);
-
+  size = (size_t)length;
   buf = malloc(size);
   if(buf == NULL)
     {
@@ -114,22 +129,27 @@ fileio_read_all(const char *filepath_,
       return NULL;
     }
 
-  rv = fread(buf,1,size,file);
-  if(rv != size)
+  count = fread(buf,1,size,file);
+  result = fclose(file);
+  if(count != size)
     {
       fprintf(stderr,
               "ERROR: failed to read file fully - %zu / %zu bytes - '%s'\n",
-              rv,
+              count,
               size,
               filepath_);
-      fclose(file);
+      free(buf);
+      return NULL;
+    }
+
+  if(result != 0)
+    {
+      fprintf(stderr,"ERROR: failed to close input file '%s' - %s\n",filepath_,strerror(errno));
+      free(buf);
       return NULL;
     }
 
   *size_ = size;
-
-  fclose(file);
-
   return buf;
 }
 

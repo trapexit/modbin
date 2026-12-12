@@ -1,4 +1,4 @@
-"""Check successful and failed output publication through the real CLI."""
+"""Check input errors and output publication through the real CLI."""
 
 import os
 from pathlib import Path
@@ -61,6 +61,11 @@ def main():
         if os.name != "posix":
             return
         assert stat.S_IMODE(source.stat().st_mode) == 0o751, result
+
+        unwritten = directory / "nonseekable.aif"
+        result = run_cli(command, "/dev/stdin", unwritten, input="not seekable")
+        assert result.returncode == 1 and "seek" in result.stderr, result
+        assert not unwritten.exists(), result
 
         source.write_bytes(image)
         link = directory / "link.aif"
