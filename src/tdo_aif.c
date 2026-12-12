@@ -19,6 +19,7 @@
 #include "tdo_aif.h"
 
 #include <assert.h>
+#include <inttypes.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -605,7 +606,7 @@ tdo_aif_print(FILE *output_,
   fprintf(output_,"  name: %s\n",tdo_aif_get_name(buf_));
 
   fprintf(output_,
-          "  time: %d [%s]\n",
+          "  time: %" PRIu32 " [%s]\n",
           tdo_aif_get_time(buf_),
           tdo_aif_get_time_str(buf_));
 
@@ -655,19 +656,19 @@ tdo_aif_print(FILE *output_,
   fprintf(output_,"  osrevision: 0x%.2x (%d)\n",b,b);
 
   w = tdo_aif_get_stack(buf_);
-  fprintf(output_,"  stack size: 0x%.8x (%d)\n",w,w);
+  fprintf(output_,"  stack size: 0x%.8" PRIx32 " (%" PRIu32 ")\n",w,w);
 
   w = tdo_aif_get_freespace(buf_);
-  fprintf(output_,"  freespace: 0x%.8x (%d)\n",w,w);
+  fprintf(output_,"  freespace: 0x%.8" PRIx32 " (%" PRIu32 ")\n",w,w);
 
   w = tdo_aif_get_maxusecs(buf_);
-  fprintf(output_,"  max usecs: 0x%.8x (%d)\n",w,w);
+  fprintf(output_,"  max usecs: 0x%.8" PRIx32 " (%" PRIu32 ")\n",w,w);
 
   w = tdo_aif_get_sig_offset(buf_);
-  fprintf(output_,"  sig offset: 0x%.8x (%d)\n",w,w);
+  fprintf(output_,"  sig offset: 0x%.8" PRIx32 " (%" PRIu32 ")\n",w,w);
 
   w = tdo_aif_get_sig_size(buf_);
-  fprintf(output_,"  sig size: 0x%.8x (%d)\n",w,w);
+  fprintf(output_,"  sig size: 0x%.8" PRIx32 " (%" PRIu32 ")\n",w,w);
 
   tdo_aif_print_signature(output_,buf_);
 }

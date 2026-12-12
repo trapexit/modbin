@@ -83,6 +83,21 @@ def check_flags(command, image):
         assert expected in display.splitlines(), display
 
 
+def check_unsigned_fields(command, image):
+    fixture = image.copy()
+    fixture[0xE0:0xE4] = b"\xff" * 4
+    _, display = run_cli(
+        command, fixture, "--stack=2147483648", "--freespace=4294967295", "--maxusecs=4000000000"
+    )
+    assert "  time: 4294967295 [" in display, display
+    for field, value in (
+        ("stack size", 2147483648),
+        ("freespace", 4294967295),
+        ("max usecs", 4000000000),
+    ):
+        assert f"  {field}: 0x{value:08x} ({value})" in display.splitlines(), display
+
+
 def main():
     command = sys.argv[1:]
     if not command:
@@ -94,6 +109,7 @@ def main():
     check_revision(command, image)
     check_marker(command, image)
     check_flags(command, image)
+    check_unsigned_fields(command, image)
 
 
 if __name__ == "__main__":
