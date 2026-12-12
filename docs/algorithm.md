@@ -1,17 +1,16 @@
-# 3DO AIF Compression - Reverse Engineering Summary
+# 3DO AIF compression
 
-## Result
-20/20 compressed 3DO AIF executables in this repo decompress cleanly with the
-reference Python implementation at `files/3do_aif_decompress.py`. Every
-reconstructed file passes `modbin`'s AIF validation, reports `compressed: no`,
-and preserves its 3DO header (name, priority, flags, type, time, stack, ...) and
-RSA signature (for the 6 signed files).
+`modbin --compress` replaces the NOP at offset 0 with an ARM BL to a
+decompressor stub. The image layout is a 256-byte header, a word-aligned
+compressed stream, the stub, and an optional signature. `--decompress`
+restores the NOP and body. Both operations move any signature to the new
+end of the image and update its offset. Re-sign a changed image before use.
 
 ## Algorithm
 
-The AIF decompressor stub is a constant 0x188-byte blob (identical across all
-files) pointed to by the BL at file offset 0. It reads the payload at
-`[0x100 .. decompressor_start)` as a big-endian byte stream structured as:
+The 0x188-byte stub starts at `8 + 4 * sign_extend_24(BL displacement)`.
+It reads the payload at `[0x100 .. decomp_start)` as a big-endian byte
+stream structured as follows:
 
 1. **Word count** - a single `uint32_t` big-endian: the number of 4-byte words
    of uncompressed body (body begins at offset 0x100; its length is
@@ -38,63 +37,51 @@ files) pointed to by the BL at file offset 0. It reads the payload at
 Worst-case expansion: a word of 4 all-literal bytes costs 1 + 4 = 5 bytes.
 Best case: a fully-predicted word costs 1 byte (the control byte).
 
-## Decompressor stub (what the ARM code actually does)
+The encoder chooses up to three distinct predictions per context,
+ranking candidates by frequency minus dictionary cost. A zero entry
+costs nothing; a nonzero entry costs one byte. Only positive savings
+are selected, with ties going to the smaller byte. Unused entries are
+zero. The encoder pads a partial final body word with zero bytes, which
+remain in the decoded body. Stream alignment padding is not decoded.
 
-- Header words immediately after the decompressor's entry BL:
-  `0x00 B over_data`, `0x04 = 1` (magic), `0x08 = decomp_offset` (self),
-  `0x0C = decompressed_end` (= `image_base + 0x100 + word_count*4`),
-  `0x10 = scratch_delta` (offset past `decomp_start` where the stub relocates
-  its body before running, so the output can be written in place).
-  `scratch_delta` must satisfy `scratch_delta >= max over m of (4*m - i(m))`,
-  where `i(m)` is the number of stream bytes consumed after emitting `m` body
-  words (word count + dictionary bytes + one control byte per word + every
-  literal byte); it must also cover `decompressed_end - decomp_start - 0x5C`
-  when that is positive. The stub reads the relocated stream forward from
-  `scratch_delta + 0x100` while writing the body forward from `0x100`, so every
-  byte it has not read yet has to stay above the write cursor - a smaller value
-  makes the decoder read stream bytes it has already overwritten and decode the
-  body to garbage. The 1995 stock folios ship with a hand-chosen
-  `scratch_delta` (e.g. `0xF50` for `jstring.folio`, where a size-derived
-  formula gives `0x400`); `modbin --compress` checks the requirement per file
-  and declines instead of emitting an image that falls short.
-- The stub:
-  1. Copies its tail (everything from offset 0x5C of the stub to its end) to
-     `decomp_start + scratch_delta`, jumps to the relocated copy.
-  2. Copies the compressed stream from `[0x100 .. decomp_start)` *backward*
-     down to `[scratch_delta+0x54 .. scratch_delta + 0xB00ish)` so the output
-     can grow forward from 0x100 without trampling input.
-  3. Reads the word count, builds the 768-byte dictionary on stack.
-  4. Runs the order-1 decoder writing words forward starting at 0x100.
-  5. Overwrites the BL at offset 0 with a NOP so subsequent loads don't
-     redecompress, then returns to the original caller (which continues to the
-     self-reloc BL at offset 4).
+## Stub layout and memory requirements
 
-The 6 signed files (`audio.privfolio`, `FMVVIDEODEVICE.PRIVDEVICE`,
-`debugger.privfolio`, `graphics.privfolio`, `international.privfolio`,
-`operamath.privfolio`) append a 64-byte RSA signature immediately after the
-decompressor stub, with `sig_offset`/`sig_size` set in the 3DO header at
-offsets 0xB0/0xB4. The signature is separate from the compressed stream and
-is not involved in decompression.
+All offsets below are relative to the start of the image unless marked
+as stub offsets.
 
-## Files produced
+| Stub offset | Contents |
+| --- | --- |
+| `0x00` | Branch to the setup code at stub offset `0x14` |
+| `0x04` | Format version `1` |
+| `0x08` | `decomp_start`, the stub's own offset |
+| `0x0C` | `decompressed_end = 0x100 + 4 * word_count` |
+| `0x10` | `scratch_delta`, the distance to relocate the stream |
 
-- `files/3do_aif_decompress.py`
-  - `decompress_aif_bytes(data) -> bytes`: full reference decompressor.
-    Relocates the signature to the new end of file and fixes `sig_offset`
-    so the result is a valid, modbin-recognized AIF.
-  - `_decompress_body(compressed_stream) -> bytes`: pure stream decoder.
-  - `compress_body(body) -> bytes`: encoder (optimal for the format: picks
-    the three dictionary bytes per context that maximise net savings, leaving
-    any slot whose marginal savings would be <= 0 as the free zero slot).
-    Round-trips correctly through the stock decompressor against all 20
-    files in this repo, and produces output slightly smaller than the
-    original Opera compressor did (by ~27 bytes total across the 20 files).
+The setup code copies the tail at stub offsets `[0x5C, 0x188)` to
+`decomp_start + scratch_delta` and jumps there. The relocated code
+copies the stream backward so that its first byte lands at
+`0x100 + scratch_delta`. It builds the dictionary on the stack, decodes
+the body forward from `0x100`, restores the NOP, and returns.
 
-## How this could slot into modbin
+Two independent conditions must hold:
 
-- Add a `--decompress` mode: invoke `decompress_aif_bytes` on input.
-- Add a `--compress` mode: strip any existing decompressor stub / BL at 0x00,
-  take the body (`[0x100 .. end or sig_offset)`), run `compress_body`, then
-  glue: `header + compressed_stream + stock_decompressor_stub (0x188 bytes) +
-  optional signature` and patch the BL at 0x00 so its displacement lands on
-  the new decompressor (`(new_decomp_offset - 8) / 4`).
+1. **The decoder must not overwrite unread input.** After writing `m`
+   words, let `i(m)` count all stream bytes consumed, including the word
+   count, dictionary, controls, and literals. The displacement must be
+   at least the maximum of `4*m - i(m)` over the whole stream. Checking
+   only the final size difference misses a highly compressible prefix
+   followed by a literal-heavy suffix.
+2. **The relocated code must fit in the loaded image.** The tail ends
+   at `decomp_start + scratch_delta + (0x188 - 0x5C)`. Portfolio's
+   [LoadCode](https://github.com/trapexit/portfolio_os/blob/master/src/filesystem/LoadFile.c#L305-L338)
+   reserves the larger of the file size and `RO + RW + round_up_16(ZI)`.
+   The compressed file without its optional signature ends before the
+   relocated tail. `modbin` therefore requires the header sizes alone
+   to cover the tail, even if a signature is present. `--reset` can
+   remove that signature after compression.
+
+For a shrinking image, `modbin` sets `scratch_delta` to
+`decompressed_end - decomp_start + 0x400`. This puts the relocated
+code above the decoded body. If either condition fails or compression
+does not save space, `modbin` warns and retains the original image
+before applying other requested header edits.

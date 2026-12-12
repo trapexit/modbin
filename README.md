@@ -43,7 +43,22 @@ Usage: modbin [options]... <input-file> [<output-file>]
      --sign=app|3do         sign executable
 ```
 
-To print out the current values of a 3DO AIF executable just include an input file. You can also combine that with the other options to confirm what gets set and their values. If you wish to create a new file set the output. The new file can be the same as the original if you wish to overwrite it. Be sure to re-sign if changing the values of a signed executable.
+With just an input file, `modbin` prints the current header. Add options
+without an output file to preview changes. Supply an output file to save
+them. Re-sign a signed executable after changing it.
+
+The input and output may be the same file. For an existing regular file,
+`modbin` writes and closes a temporary file in the same directory before
+replacing the destination. This requires write access to the directory.
+Other hard links retain the old contents. On POSIX, output symlinks must
+resolve to an existing target. On Windows, output reparse points are rejected.
+
+Numeric header options accept unsigned values only. The byte fields
+(`--revision`, `--subsystype`, `--type`, `--pri`, `--version`, `--flags`,
+`--osversion`, `--osrevision`) accept 0 through 255. The word fields
+(`--workspace`, `--stack`, `--freespace`, `--maxusecs`) accept 0 through
+4294967295. Out-of-range values are errors, not truncated values.
+`--time` stores seconds since January 1, 1993 at 00:00:00 GMT.
 
 An explicit `--workspace` overrides the marker written by other header setters
 and `--reset`, regardless of option position. `--workspace=0` clears the 3DO
@@ -59,6 +74,9 @@ remaining flags (including `--sign`) are applied to the resulting binary.
 decompressed in-memory first, then re-compressed. It declines (writes the
 input unchanged and warns on stderr) when the decompressor stub's scratch
 requirement cannot be met or the result would not be smaller than the input.
+The declared image sizes must provide enough space for both the decoded
+body and the relocated code. See [the compression format and memory
+requirements](docs/algorithm.md).
 
 
 # BUILD
@@ -78,9 +96,9 @@ The default build uses `-Os -flto -static` and produces `build/modbin`.
 Use `make clean && make DEBUG=1` for an unoptimized debug build without static
 linking or LTO. `SANITIZE=1` enables the undefined-behavior sanitizer.
 
-Run arithmetic boundary tests, compare actual CLI signatures against an
-independent Python MD5/RSA calculation, check workspace precedence and re-signing,
-and check release-mode key helpers:
+Run arithmetic boundary tests, compare CLI signatures against an independent
+Python MD5/RSA calculation, and check header edits, workspace precedence,
+compression, file handling, and release-mode key helpers:
 
 ```sh
 $ make test
