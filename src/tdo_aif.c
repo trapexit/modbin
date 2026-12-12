@@ -590,7 +590,7 @@ tdo_aif_print(FILE *output_,
   fprintf(output_," - 0x%.08x\n",w);
 
   b = tdo_aif_get_3do_flag(buf_);
-  if(b != TDO_HEADER_VALUE)
+  if((b & TDO_HEADER_VALUE) == 0)
     {
       fprintf(output_,"3DO header information has not been set\n");
       return;

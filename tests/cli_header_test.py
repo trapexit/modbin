@@ -60,6 +60,13 @@ def check_revision(command, image):
     assert reset[0x95] == 0, reset[0x95]
 
 
+def check_marker(command, image):
+    for workspace, marked in ((0x41000000, True), (0x81000000, False)):
+        output, display = run_cli(command, image, f"--workspace={workspace}")
+        assert word(output, WORKSPACE_FIELD) == workspace, workspace
+        assert ("3DO header:" in display.splitlines()) == marked, display
+
+
 def main():
     command = sys.argv[1:]
     if not command:
@@ -69,6 +76,7 @@ def main():
     check_time(command, image)
     check_debug(command, image)
     check_revision(command, image)
+    check_marker(command, image)
 
 
 if __name__ == "__main__":
