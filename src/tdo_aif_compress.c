@@ -630,10 +630,9 @@ typedef char TDO_AIF_DECOMP_STUB_SIZE_CHECK
 #define STUB_DECOMP_END_OFS     0x0Cu  /* AIF_HEADER_SIZE + body_size */
 #define STUB_SCRATCH_DELTA_OFS  0x10u  /* relocation scratch size */
 
-/* Stub offset of the code the stub copies to scratch. The body decoder
-   writes upward from 0x100, so decompressed_end must stay below
-   decomp_start + scratch_delta + this offset. */
+// The stub copies its tail FROM this offset TO decomp_start + scratch_delta.
 #define STUB_RELOC_OFS          0x5Cu
+#define STUB_RELOC_SIZE         (TDO_AIF_DECOMP_STUB_SIZE - STUB_RELOC_OFS)
 
 #define STUB_BRANCH_INSTR       0xEA000003u  /* B (skip 4 data words) */
 #define STUB_MAGIC_VALUE        0x00000001u
@@ -644,6 +643,41 @@ typedef char TDO_AIF_DECOMP_STUB_SIZE_CHECK
    stub_scratch_needed() and the image is declined when it falls
    short. The observed Opera-stock padding is 0x20c..0x2e4. */
 #define SCRATCH_DELTA_MARGIN    0x400u
+
+#define AIF_EXIT_OFS            0x10u
+#define AIF_RO_SIZE_OFS         0x14u
+#define AIF_RW_SIZE_OFS         0x18u
+#define AIF_ZI_SIZE_OFS         0x20u
+#define AIF_OS_EXIT             0xEF000011u
+#define AIF_MIN_RO_BYTES        128u
+#define LOADER_ZI_ALIGNMENT     UINT64_C(16)
+#define LOADCODE_PREFIX_BYTES   16
+
+
+// Portfolio's internalLoadCode uses signed 32-bit sizes. Widen before rounding
+// and summing so a negative field or overflow exceeds the allocation limit.
+static
+bool
+_has_loader_space(const uint8_t *header_,
+                  uint64_t       file_size_,
+                  uint64_t       scratch_end_)
+{
+  const uint64_t ro = rd_be32((header_ + AIF_RO_SIZE_OFS));
+  const uint64_t rw = rd_be32((header_ + AIF_RW_SIZE_OFS));
+  const uint64_t zi = rd_be32((header_ + AIF_ZI_SIZE_OFS));
+  const uint64_t image_size = ((ro + rw) + PAD_UP(zi, LOADER_ZI_ALIGNMENT));
+  const uint64_t limit = (INT32_MAX - LOADCODE_PREFIX_BYTES);
+
+  if((rd_be32((header_ + AIF_EXIT_OFS)) != AIF_OS_EXIT) || (ro < AIF_MIN_RO_BYTES))
+    return false;
+  if((image_size > limit) || (file_size_ > limit))
+    return false;
+
+  // The loader takes max(image_size, file_size). Without the signature the
+  // file ends before scratch, and a subsequent --reset can remove the trailer.
+  // Neither the LoadCode prefix nor task page rounding provides usable space.
+  return (scratch_end_ <= image_size);
+}
 
 
 /*
@@ -784,8 +818,9 @@ tdo_aif_compress(const uint8_t  *in_,
   size_t    decomp_start;
   size_t    decompressed_end;
   uint32_t  scratch_delta;
+  uint64_t  scratch_end;
   uint8_t  *out;
-  size_t    out_size;
+  uint64_t  out_size;
   size_t    stub_at;
   size_t    scratch_needed;
   TdoAifCompressStatus status;
@@ -820,8 +855,11 @@ tdo_aif_compress(const uint8_t  *in_,
       sig_size   = 0;
     }
 
-  if(body_end < AIF_HEADER_SIZE)
-    goto fail;
+  if(body_end > INT32_MAX)
+    {
+      free(decomp_buf);
+      return declined_image(orig_in, orig_size, out_, out_size_, TdoAifCompressStatus_DECLINED_UNSAFE);
+    }
 
   /* --- Prepare padded body (must be a multiple of 4) ----------- */
   raw_body_size = body_end - AIF_HEADER_SIZE;
@@ -858,36 +896,27 @@ tdo_aif_compress(const uint8_t  *in_,
   /* --- Compute stub header fields ------------------------------ */
   decomp_start     = AIF_HEADER_SIZE + stream_size;
   decompressed_end = AIF_HEADER_SIZE + body_size;
-  {
-    size_t delta = decompressed_end > decomp_start
-                     ? (decompressed_end - decomp_start)
-                     : 0u;
-    delta += SCRATCH_DELTA_MARGIN;
-    scratch_delta = (uint32_t)PAD_UP(delta, WORD_SIZE);
-  }
+  // Both ends are word aligned. The margin places the relocated code
+  // beyond the decoded body, even when the stream itself is larger.
+  scratch_delta = SCRATCH_DELTA_MARGIN;
+  if(decompressed_end > decomp_start)
+    scratch_delta += (uint32_t)(decompressed_end - decomp_start);
+  scratch_end = (((uint64_t)decomp_start + scratch_delta) + STUB_RELOC_SIZE);
 
   /* --- Assemble output image ----------------------------------- */
   /*   [AIF header | compressed stream | stub | signature]        */
-  out_size = decomp_start + TDO_AIF_DECOMP_STUB_SIZE + sig_size;
+  out_size = (((uint64_t)decomp_start + TDO_AIF_DECOMP_STUB_SIZE) + sig_size);
 
-  /* --- Refuse images the stub cannot decompress, or that do not ---- */
-  /*     shrink: the caller gets the input back unchanged instead of   */
-  /*     a file that would corrupt itself at load.                    */
-  if(stub_scratch_needed(stream, stream_size, &scratch_needed) != 0)
-    goto fail;
-
-  if(decompressed_end > (decomp_start + STUB_RELOC_OFS))
-    {
-      size_t tail_need = (decompressed_end - decomp_start - STUB_RELOC_OFS);
-      if(tail_need > scratch_needed)
-        scratch_needed = tail_need;
-    }
-
-  status = TdoAifCompressStatus_OK;
-  if((size_t)scratch_delta < scratch_needed)
-    status = TdoAifCompressStatus_DECLINED_UNSAFE;
-  else if(out_size >= in_size_)
+  if(out_size >= in_size_)
     status = TdoAifCompressStatus_DECLINED_GROWTH;
+  else if(!_has_loader_space(in_, out_size, scratch_end))
+    status = TdoAifCompressStatus_DECLINED_UNSAFE;
+  else if(stub_scratch_needed(stream, stream_size, &scratch_needed) != 0)
+    goto fail;
+  else if(scratch_delta < scratch_needed)
+    status = TdoAifCompressStatus_DECLINED_UNSAFE;
+  else
+    status = TdoAifCompressStatus_OK;
 
   if(status != TdoAifCompressStatus_OK)
     {
@@ -897,7 +926,7 @@ tdo_aif_compress(const uint8_t  *in_,
       return declined_image(orig_in, orig_size, out_, out_size_, status);
     }
 
-  out      = (uint8_t*)malloc(out_size ? out_size : 1);
+  out = malloc((size_t)out_size);
   if(out == NULL)
     goto fail;
 
@@ -933,7 +962,7 @@ tdo_aif_compress(const uint8_t  *in_,
   free(decomp_buf);
 
   *out_      = out;
-  *out_size_ = out_size;
+  *out_size_ = (size_t)out_size;
   return TdoAifCompressStatus_OK;
 
  fail:

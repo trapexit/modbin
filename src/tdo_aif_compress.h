@@ -26,8 +26,7 @@ extern "C" {
   Status returned by tdo_aif_compress().
 
   The DECLINED_* values mean the operation succeeded but nothing was compressed:
-  *out_ is an owned copy of the input, unchanged, and the tool reports the image
-  as uncompressed.
+  *out_ is an owned copy of the original input, even on recompression.
 */
 typedef enum TdoAifCompressStatus
 {
@@ -47,11 +46,11 @@ typedef enum TdoAifCompressStatus
   signature, with the BL at offset 0 and sig_offset patched. The input
   body is zero-padded to a 4-byte multiple if needed.
 
-  The image is emitted only when the stub's scratch_delta covers the
-  decoder's write-ahead (see stub_scratch_needed() in the .c) and the
-  compressed image is strictly smaller than `in_`; otherwise the result
-  is declined and *out_ is an unchanged copy of the input. *out_ is
-  always set on a non-error return and is malloc()ed (caller frees).
+  The image is emitted only when it shrinks, scratch_delta covers the
+  decoder's write-ahead, and Portfolio can fit the relocated stream and
+  stub tail in the header-declared image without any signature trailer.
+  Otherwise the result is declined and *out_ is an unchanged copy of
+  the input. The caller frees *out_ on every non-error return.
 
   If the input is already compressed, it is decompressed first so the
   operation is idempotent.
