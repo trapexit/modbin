@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 
-from workspace_test import make_image
+from workspace_test import check_signed, make_image
 
 
 def run_cli(command, *args, expected=0):
@@ -40,6 +40,25 @@ def check_positionals(command, source):
     assert target.read_bytes() == source.read_bytes()
 
 
+def check_precedence(command, source):
+    result = run_cli(command, "-h", "-V")
+    assert "modbin version:" in result.stdout and "Usage:" not in result.stdout, result
+
+    target = source.with_name("edits.aif")
+    run_cli(command, "--nodebug", source, target)
+    disabled = target.read_bytes()
+    run_cli(command, "--nodebug", "--debug", source, target)
+    assert target.read_bytes() == disabled
+
+    # Reset must clear ordinary edits; signing must see the final workspace.
+    result = run_cli(
+        command, "--sign=app", "--workspace=0", "--reset", "--pri=23", source, target
+    )
+    image = target.read_bytes()
+    assert image[0x8A] == 0, result
+    check_signed(image, source.read_bytes(), 0, "app", result)
+
+
 def main():
     command = sys.argv[1:]
     if not command:
@@ -49,6 +68,7 @@ def main():
         source.write_bytes(make_image())
         check_inspection(command, source)
         check_positionals(command, source)
+        check_precedence(command, source)
 
 
 if __name__ == "__main__":

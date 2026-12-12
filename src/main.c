@@ -22,7 +22,6 @@
 #include "fileio.h"
 #include "md5.h"
 #include "simple-opt.h"
-#include "str.h"
 #include "tdo_aif.h"
 #include "tdo_aif_compress.h"
 #include "tdo_aif_signing.h"
@@ -36,40 +35,118 @@
 
 #define MODBIN_VERSION "1.5.0"
 
-static
-struct simple_opt*
-simple_opt_options(void)
-{
-  static const char *key_set[] = {"app","3do",NULL};
-  static struct simple_opt options[] =
-    {
-     {SIMPLE_OPT_FLAG,       'h',"help",       false, "print this help message and exit"},
-     {SIMPLE_OPT_FLAG,       'V',NULL,         false, "print modbin version"},
-     {SIMPLE_OPT_FLAG,      '\0',"debug",      false, "enable debugging"},
-     {SIMPLE_OPT_FLAG,      '\0',"nodebug",    false, "disable debugging"},
-     {SIMPLE_OPT_FLAG,      '\0',"compress",   false, "compress executable"},
-     {SIMPLE_OPT_FLAG,      '\0',"decompress", false, "decompress executable"},
-     {SIMPLE_OPT_UNSIGNED,  '\0',"workspace",  true,  "set full AIF workspace word (0..4294967295)"},
-     {SIMPLE_OPT_UNSIGNED,  '\0',"revision",   true,  "set revision number (0..255)"},
-     {SIMPLE_OPT_UNSIGNED,  '\0',"subsystype", true,  "set folio subtype"},
-     {SIMPLE_OPT_UNSIGNED,  '\0',"type",       true,  "set folio node type"},
-     {SIMPLE_OPT_UNSIGNED,  '\0',"pri",        true,  "set priority"},
-     {SIMPLE_OPT_UNSIGNED,  '\0',"version",    true,  "set version number"},
-     {SIMPLE_OPT_UNSIGNED,  '\0',"flags",      true,  "set app flags"},
-     {SIMPLE_OPT_UNSIGNED,  '\0',"osversion",  true,  "set OS_version number"},
-     {SIMPLE_OPT_UNSIGNED,  '\0',"osrevision", true,  "set OS_revision number"},
-     {SIMPLE_OPT_UNSIGNED,  '\0',"stack",      true,  "set stack size"},
-     {SIMPLE_OPT_UNSIGNED,  '\0',"freespace",  true,  "set freespace"},
-     {SIMPLE_OPT_UNSIGNED,  '\0',"maxusecs",   true,  "set maximum usecs"},
-     {SIMPLE_OPT_STRING,    '\0',"name",       true,  "executable name"},
-     {SIMPLE_OPT_FLAG,      '\0',"time",       false, "set time"},
-     {SIMPLE_OPT_FLAG,      '\0',"reset",      false, "resets all values to default"},
-     {SIMPLE_OPT_STRING_SET,'\0',"sign",       true,  "sign executable","app|3do", key_set},
-     {SIMPLE_OPT_END}
-    };
+#define FLAG_OPTION(name_, description_)      \
+  {                                           \
+    .type        = SIMPLE_OPT_FLAG,           \
+    .long_name   = (name_),                   \
+    .description = (description_)             \
+  }
 
-  return options;
-}
+#define UINT_OPTION(name_, description_)      \
+  {                                           \
+    .type            = SIMPLE_OPT_UNSIGNED,   \
+    .long_name       = (name_),               \
+    .arg_is_required = true,                  \
+    .description     = (description_)         \
+  }
+
+// The enum order controls help output, not the order in which edits are applied.
+enum Option
+  {
+    Option_HELP,
+    Option_CLI_VERSION,
+    Option_DEBUG,
+    Option_NODEBUG,
+    Option_COMPRESS,
+    Option_DECOMPRESS,
+    Option_WORKSPACE,
+    Option_REVISION,
+    Option_SUBSYSTYPE,
+    Option_TYPE,
+    Option_PRI,
+    Option_VERSION,
+    Option_FLAGS,
+    Option_OSVERSION,
+    Option_OSREVISION,
+    Option_STACK,
+    Option_FREESPACE,
+    Option_MAXUSECS,
+    Option_NAME,
+    Option_TIME,
+    Option_RESET,
+    Option_SIGN,
+    Option_END
+  };
+
+static const char *g_KEYS[] =
+  {
+    "app",
+    "3do",
+    NULL
+  };
+
+// simple-opt stores the parsed values directly in the option descriptors.
+static struct simple_opt g_OPTIONS[] =
+  {
+    [Option_HELP] =
+      {
+        .type        = SIMPLE_OPT_FLAG,
+        .short_name  = 'h',
+        .long_name   = "help",
+        .description = "print this help message and exit"
+      },
+    [Option_CLI_VERSION] =
+      {
+        .type        = SIMPLE_OPT_FLAG,
+        .short_name  = 'V',
+        .description = "print modbin version"
+      },
+    [Option_DEBUG]      = FLAG_OPTION("debug", "enable debugging"),
+    [Option_NODEBUG]    = FLAG_OPTION("nodebug", "disable debugging"),
+    [Option_COMPRESS]   = FLAG_OPTION("compress", "compress executable"),
+    [Option_DECOMPRESS] = FLAG_OPTION("decompress", "decompress executable"),
+    [Option_WORKSPACE]  = UINT_OPTION("workspace", "set full AIF workspace word (0..4294967295)"),
+    [Option_REVISION]   = UINT_OPTION("revision", "set revision number (0..255)"),
+    [Option_SUBSYSTYPE] = UINT_OPTION("subsystype", "set folio subtype"),
+    [Option_TYPE]       = UINT_OPTION("type", "set folio node type"),
+    [Option_PRI]        = UINT_OPTION("pri", "set priority"),
+    [Option_VERSION]    = UINT_OPTION("version", "set version number"),
+    [Option_FLAGS]      = UINT_OPTION("flags", "set app flags"),
+    [Option_OSVERSION]  = UINT_OPTION("osversion", "set OS_version number"),
+    [Option_OSREVISION] = UINT_OPTION("osrevision", "set OS_revision number"),
+    [Option_STACK]      = UINT_OPTION("stack", "set stack size"),
+    [Option_FREESPACE]  = UINT_OPTION("freespace", "set freespace"),
+    [Option_MAXUSECS]   = UINT_OPTION("maxusecs", "set maximum usecs"),
+    [Option_NAME] =
+      {
+        .type            = SIMPLE_OPT_STRING,
+        .long_name       = "name",
+        .arg_is_required = true,
+        .description     = "executable name"
+      },
+    [Option_TIME]       = FLAG_OPTION("time", "set time"),
+    [Option_RESET]      = FLAG_OPTION("reset", "resets all values to default"),
+    [Option_SIGN] =
+      {
+        .type              = SIMPLE_OPT_STRING_SET,
+        .long_name         = "sign",
+        .arg_is_required   = true,
+        .description       = "sign executable",
+        .custom_arg_string = "app|3do",
+        .string_set        = g_KEYS
+      },
+    [Option_END] =
+      {
+        .type = SIMPLE_OPT_END
+      }
+  };
+
+// Apply field edits and reset before signing or overriding the workspace.
+static
+void
+_edit_header(void                    *buf_,
+             size_t                  *size_,
+             const struct simple_opt *options_);
 
 int
 main(int    argc_,
@@ -80,14 +157,10 @@ main(int    argc_,
   size_t file_size;
   uint32_t workspace = 0;
   bool workspace_seen = false;
-  const char *sign;
+  const struct simple_opt *sign = &g_OPTIONS[Option_SIGN];
   const char *input_file;
   const char *output_file;
-  struct simple_opt *options;
-  struct simple_opt_result result;
-
-  options = simple_opt_options();
-  result  = simple_opt_parse(argc_,argv_,options);
+  struct simple_opt_result result = simple_opt_parse(argc_, argv_, g_OPTIONS);
 
   if(result.result_type != SIMPLE_OPT_RESULT_SUCCESS)
     {
@@ -95,20 +168,20 @@ main(int    argc_,
       exit(EXIT_FAILURE);
     }
 
-  if(options[1].was_seen)
+  if(g_OPTIONS[Option_CLI_VERSION].was_seen)
     {
       printf("modbin version: %s\n",MODBIN_VERSION);
       exit(EXIT_SUCCESS);
     }
 
-  if(options[0].was_seen || (result.argc < 1))
+  if(g_OPTIONS[Option_HELP].was_seen || (result.argc < 1))
     {
       simple_opt_print_usage(stdout,
                              80,
                              "modbin",
                              "[options]... <input-file> [<output-file>]",
                              "modbin is used to set 3DO AIF header values and sign executables.",
-                             options);
+                             g_OPTIONS);
       exit(EXIT_SUCCESS);
     }
 
@@ -129,17 +202,8 @@ main(int    argc_,
     }
 
   {
-    bool do_compress   = false;
-    bool do_decompress = false;
-    for(int i = 0; options[i].type != SIMPLE_OPT_END; i++)
-      {
-        if(!options[i].was_seen)
-          continue;
-        if(streq(options[i].long_name,"compress"))
-          do_compress = true;
-        else if(streq(options[i].long_name,"decompress"))
-          do_decompress = true;
-      }
+    const bool do_compress   = g_OPTIONS[Option_COMPRESS].was_seen;
+    const bool do_decompress = g_OPTIONS[Option_DECOMPRESS].was_seen;
 
     if(do_compress && do_decompress)
       {
@@ -186,56 +250,16 @@ main(int    argc_,
       }
   }
 
-  sign = NULL;
-  for(int i = 0; options[i].type != SIMPLE_OPT_END; i++)
-    {
-      if(!options[i].was_seen)
-        continue;
+  _edit_header(file_buf, &file_size, g_OPTIONS);
+  workspace_seen = g_OPTIONS[Option_WORKSPACE].was_seen;
+  if(workspace_seen)
+    workspace = g_OPTIONS[Option_WORKSPACE].val.v_unsigned;
 
-      if(streq(options[i].long_name,"debug"))
-        tdo_aif_set_debug(file_buf);
-      else if(streq(options[i].long_name,"nodebug"))
-        tdo_aif_set_nodebug(file_buf);
-      else if(streq(options[i].long_name,"workspace"))
-        {
-          workspace = options[i].val.v_unsigned;
-          workspace_seen = true;
-        }
-      else if(streq(options[i].long_name,"revision"))
-        tdo_aif_set_revision(file_buf,options[i].val.v_unsigned);
-      else if(streq(options[i].long_name,"subsystype"))
-        tdo_aif_set_subsystype(file_buf,options[i].val.v_unsigned);
-      else if(streq(options[i].long_name,"type"))
-        tdo_aif_set_type(file_buf,options[i].val.v_unsigned);
-      else if(streq(options[i].long_name,"pri"))
-        tdo_aif_set_priority(file_buf,options[i].val.v_unsigned);
-      else if(streq(options[i].long_name,"version"))
-        tdo_aif_set_version(file_buf,options[i].val.v_unsigned);
-      else if(streq(options[i].long_name,"flags"))
-        tdo_aif_set_flags(file_buf,options[i].val.v_unsigned);
-      else if(streq(options[i].long_name,"osversion"))
-        tdo_aif_set_osversion(file_buf,options[i].val.v_unsigned);
-      else if(streq(options[i].long_name,"osrevision"))
-        tdo_aif_set_osrevision(file_buf,options[i].val.v_unsigned);
-      else if(streq(options[i].long_name,"stack"))
-        tdo_aif_set_stack(file_buf,options[i].val.v_unsigned);
-      else if(streq(options[i].long_name,"freespace"))
-        tdo_aif_set_freespace(file_buf,options[i].val.v_unsigned);
-      else if(streq(options[i].long_name,"maxusecs"))
-        tdo_aif_set_maxusecs(file_buf,options[i].val.v_unsigned);
-      else if(streq(options[i].long_name,"name"))
-        tdo_aif_set_name(file_buf,options[i].val.v_string);
-      else if(streq(options[i].long_name,"time"))
-        tdo_aif_set_time(file_buf);
-      else if(streq(options[i].long_name,"reset"))
-        tdo_aif_reset(file_buf,&file_size);
-      else if(streq(options[i].long_name,"sign"))
-        sign = options[i].string_set[options[i].val.v_string_set_idx];
-    }
-
-  if(sign != NULL)
+  if(sign->was_seen)
     {
-      rv = tdo_aif_sign(&file_buf,&file_size,sign,workspace_seen ? &workspace : NULL);
+      const char *key = sign->string_set[sign->val.v_string_set_idx];
+
+      rv = tdo_aif_sign(&file_buf, &file_size, key, workspace_seen ? &workspace : NULL);
       if(rv == -1)
         goto error;
     }
@@ -251,4 +275,49 @@ main(int    argc_,
   free(file_buf);
 
   return ((rv == 0) ? 0 : 1);
+}
+
+
+static
+void
+_edit_header(void                    *buf_,
+             size_t                  *size_,
+             const struct simple_opt *options_)
+{
+  assert(buf_ != NULL);
+  assert((size_ != NULL) && (*size_ >= TDO_AIF_HEADER_SIZE));
+  assert(options_ != NULL);
+
+  if(options_[Option_DEBUG].was_seen)
+    tdo_aif_set_debug(buf_);
+  if(options_[Option_NODEBUG].was_seen)
+    tdo_aif_set_nodebug(buf_);
+  if(options_[Option_REVISION].was_seen)
+    tdo_aif_set_revision(buf_, options_[Option_REVISION].val.v_unsigned);
+  if(options_[Option_SUBSYSTYPE].was_seen)
+    tdo_aif_set_subsystype(buf_, options_[Option_SUBSYSTYPE].val.v_unsigned);
+  if(options_[Option_TYPE].was_seen)
+    tdo_aif_set_type(buf_, options_[Option_TYPE].val.v_unsigned);
+  if(options_[Option_PRI].was_seen)
+    tdo_aif_set_priority(buf_, options_[Option_PRI].val.v_unsigned);
+  if(options_[Option_VERSION].was_seen)
+    tdo_aif_set_version(buf_, options_[Option_VERSION].val.v_unsigned);
+  if(options_[Option_FLAGS].was_seen)
+    tdo_aif_set_flags(buf_, options_[Option_FLAGS].val.v_unsigned);
+  if(options_[Option_OSVERSION].was_seen)
+    tdo_aif_set_osversion(buf_, options_[Option_OSVERSION].val.v_unsigned);
+  if(options_[Option_OSREVISION].was_seen)
+    tdo_aif_set_osrevision(buf_, options_[Option_OSREVISION].val.v_unsigned);
+  if(options_[Option_STACK].was_seen)
+    tdo_aif_set_stack(buf_, options_[Option_STACK].val.v_unsigned);
+  if(options_[Option_FREESPACE].was_seen)
+    tdo_aif_set_freespace(buf_, options_[Option_FREESPACE].val.v_unsigned);
+  if(options_[Option_MAXUSECS].was_seen)
+    tdo_aif_set_maxusecs(buf_, options_[Option_MAXUSECS].val.v_unsigned);
+  if(options_[Option_NAME].was_seen)
+    tdo_aif_set_name(buf_, options_[Option_NAME].val.v_string);
+  if(options_[Option_TIME].was_seen)
+    tdo_aif_set_time(buf_);
+  if(options_[Option_RESET].was_seen)
+    tdo_aif_reset(buf_, size_);
 }
