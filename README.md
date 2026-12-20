@@ -63,8 +63,9 @@ Numeric header options accept unsigned values only. The byte fields
 An explicit `--workspace` overrides the marker written by other header setters
 and `--reset`, regardless of option position. `--workspace=0` clears the 3DO
 marker. When signing, the requested workspace word is included in the hash and
-preserved in the output; without this option, the existing marker behavior is
-unchanged.
+preserved in the output. Without this option, header setters and signing set
+only the marker bit (0x40000000) and `--reset` clears only that bit; the other
+workspace bits are kept.
 
 `--compress` / `--decompress` implement the 3DO AIF order-1 byte-predictor
 compression format (the one used by the stock Opera privileged folios). They

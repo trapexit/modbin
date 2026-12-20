@@ -66,6 +66,14 @@ def check_marker(command, image):
         assert word(output, WORKSPACE_FIELD) == workspace, workspace
         assert ("3DO header:" in display.splitlines()) == marked, display
 
+    # Setters and --reset touch only the marker bit of the workspace word.
+    fixture = image.copy()
+    fixture[WORKSPACE_FIELD : WORKSPACE_FIELD + 4] = (0x01ABCDEF).to_bytes(4, "big")
+    named, _ = run_cli(command, fixture, "--name=x")
+    assert word(named, WORKSPACE_FIELD) == 0x41ABCDEF, hex(word(named, WORKSPACE_FIELD))
+    reset, _ = run_cli(command, named, "--reset")
+    assert word(reset, WORKSPACE_FIELD) == 0x01ABCDEF, hex(word(reset, WORKSPACE_FIELD))
+
 
 def check_flags(command, image):
     for flags, names in (

@@ -101,10 +101,11 @@ get_word(const uint8_t *buf_,
            ((uint32_t)buf_[off_ + 3]));
 }
 
+// The marker is one bit of the workspace word; keep the other bits.
 void
 tdo_aif_set_3do_flag(void *buf_)
 {
-  set_byte(buf_,TDO_HEADER_OFFSET,TDO_HEADER_VALUE);
+  set_byte(buf_,TDO_HEADER_OFFSET,(get_byte(buf_,TDO_HEADER_OFFSET) | TDO_HEADER_VALUE));
 }
 
 void
@@ -117,7 +118,7 @@ tdo_aif_set_workspace(void   *buf_,
 void
 tdo_aif_reset_3do_flag(void *buf_)
 {
-  set_byte(buf_,TDO_HEADER_OFFSET,0x00);
+  set_byte(buf_,TDO_HEADER_OFFSET,(get_byte(buf_,TDO_HEADER_OFFSET) & ~TDO_HEADER_VALUE));
 }
 
 void
