@@ -162,6 +162,10 @@ tdo_aif_decompress_body(const uint8_t  *stream_,
   if(pos == 0)
     return -1;
 
+  // Each word needs its own control byte, so a longer count is truncated.
+  if(word_count > (stream_size_ - pos))
+    return -1;
+
   out = (uint8_t*)malloc(out_len ? out_len : 1);
   if(out == NULL)
     return -1;
