@@ -15,7 +15,8 @@ Usage: tools/release-to-github [--publish]
 Run the test suite, build all four release binaries, create and push an
 annotated tag if needed, and upload a GitHub draft release. --publish also
 publishes it as latest. The version and tag come from MODBIN_VERSION in
-src/main.c (for example, 1.5.0).
+src/main.c (for example, 1.5.0). The release notes list the subject of each
+non-merge commit since the previous version tag.
 
 Environment:
   REMOTE   Git remote whose push URL selects the repository (default: origin)
@@ -142,8 +143,19 @@ main()
         git push --no-follow-tags -- "$url" "refs/tags/$tag" \
             || fail "Tag push failed; local tag $tag remains. No GitHub release was created."
     fi
+    # GitHub's generated notes list only merged pull requests, so list commits.
+    if previous=$(git describe --tags --abbrev=0 --match '[0-9]*.[0-9]*.[0-9]*' "$commit^" 2>/dev/null); then
+        notes=$(git log --no-merges --format='* %s' "$previous..$commit") \
+            || fail 'Could not list commits for the release notes.'
+        notes="$notes
+
+**Full Changelog**: https://github.com/$repo/compare/$previous...$tag"
+    else
+        notes=$(git log --no-merges --format='* %s' "$commit") \
+            || fail 'Could not list commits for the release notes.'
+    fi
     gh release create "$tag" --repo "$repo" --verify-tag --draft \
-        --generate-notes --title "modbin v$tag" "$@" \
+        --notes "$notes" --title "modbin v$tag" "$@" \
         || fail "Release upload failed; tag $tag remains. Inspect any GitHub draft before retrying."
 
     if [ "$publish" -eq 1 ]; then
