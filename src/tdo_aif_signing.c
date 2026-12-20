@@ -110,7 +110,8 @@ tdo_aif_sign(void           **buf_,
       tdo_aif_set_sig_size(buf,0);
     }
 
-  if(!end_of_buffer_0xFFFFFFFF(buf,size))
+  // A compressed image ends with its decompressor stub, not the 0xFFFFFFFF marker.
+  if(((uint8_t)buf[0] != TDO_AIF_BL_OPCODE) && !end_of_buffer_0xFFFFFFFF(buf,size))
     fprintf(stderr,"WARNING: file doesn't appear to be an ARM executable. File last 4 bytes != 0xFF.\n");
 
   tdo_aif_set_sig_offset(buf,size);

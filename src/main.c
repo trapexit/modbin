@@ -31,6 +31,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 #define MODBIN_VERSION "1.5.0"
@@ -218,6 +219,7 @@ main(int    argc_,
       {
         uint8_t *new_buf  = NULL;
         size_t   new_size = 0;
+        bool     changed;
 
         if(do_decompress)
           rv = tdo_aif_decompress((const uint8_t*)file_buf,file_size,
@@ -247,9 +249,18 @@ main(int    argc_,
             free(file_buf);
             exit(EXIT_FAILURE);
           }
+        // The carried-over signature covers the old bytes. Declined compression
+        // and recompressing a compressed image leave those bytes unchanged.
+        changed = ((new_size != file_size) || (memcmp(new_buf,file_buf,new_size) != 0));
         free(file_buf);
         file_buf  = new_buf;
         file_size = new_size;
+
+        if(changed && tdo_aif_has_sig(file_buf) && !sign->was_seen)
+          fprintf(stderr,"WARNING: %s: the existing signature no longer matches the %s "
+                         "image - re-sign it with --sign\n",
+                  input_file,
+                  do_compress ? "compressed" : "decompressed");
       }
   }
 

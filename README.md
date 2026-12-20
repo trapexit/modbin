@@ -70,6 +70,8 @@ unchanged.
 compression format (the one used by the stock Opera privileged folios). They
 may be combined with the other flags; compress/decompress runs first and the
 remaining flags (including `--sign`) are applied to the resulting binary.
+An existing signature is carried over but no longer matches; without `--sign`,
+`modbin` warns that it must be re-signed.
 `--compress` is idempotent: if the input is already compressed it is
 decompressed in-memory first, then re-compressed. It declines (writes the
 input unchanged and warns on stderr) when the decompressor stub's scratch

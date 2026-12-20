@@ -86,6 +86,22 @@ def check_loader(command, directory):
         check_declined(command, directory, image(body, **fields), label)
 
 
+def check_warnings(command, directory, signed):
+    stale = "existing signature no longer matches"
+    packed, context = run_cli(command, directory, signed, ["--compress"], "warn-compress")
+    assert stale in context, context
+    _, context = run_cli(command, directory, packed, ["--compress"], "warn-recompress")
+    assert stale not in context, context
+    _, context = run_cli(command, directory, packed, ["--decompress"], "warn-decompress")
+    assert stale in context, context
+
+    # The stub ends a compressed image, so its last word is never 0xFFFFFFFF.
+    unsigned = image(bytes(range(256)) * 16 + b"\xff" * 4)
+    for options in (["--compress", "--sign=app"], ["--sign=app"]):
+        _, context = run_cli(command, directory, unsigned, options, "warn-sign")
+        assert "WARNING" not in context, context
+
+
 def main():
     command = sys.argv[1:]
     if not command:
@@ -112,6 +128,7 @@ def main():
         original = image(body, signature=signature)
         expected = image(body + bytes(3), ro=HEADER_BYTES + len(body), signature=signature)
         check_round_trip(command, directory, original, expected, "padded-signed")
+        check_warnings(command, directory, aligned)
 
 
 if __name__ == "__main__":
