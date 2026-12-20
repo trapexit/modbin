@@ -489,7 +489,9 @@ tdo_aif_reset(void   *buf_,
   tdo_aif_set_stack(buf_,0x00000000);
   tdo_aif_set_freespace(buf_,0x00000000);
   tdo_aif_set_maxusecs(buf_,0x00000000);
-  if(tdo_aif_get_sig_offset(buf_) && tdo_aif_get_sig_size(buf_))
+  if(tdo_aif_has_sig(buf_) &&
+     (tdo_aif_get_sig_offset(buf_) >= TDO_AIF_HEADER_SIZE) &&
+     (tdo_aif_get_sig_offset(buf_) <= *size_))
     *size_ = tdo_aif_get_sig_offset(buf_);
   tdo_aif_set_sig_offset(buf_,0x00000000);
   tdo_aif_set_sig_size(buf_,0x00000000);
@@ -514,13 +516,13 @@ tdo_aif_is_aif(void   *buf_,
   if(get_word(buf_,0) != TDO_AIF_NOP_INSTR && get_byte(buf_,0) != TDO_AIF_BL_OPCODE)
     return false;
 
-  if(tdo_aif_get_sig_offset(buf_) && tdo_aif_get_sig_size(buf_))
+  // A signature must follow the header and end exactly at the end of the file.
+  if(tdo_aif_has_sig(buf_))
     {
-      uint32_t size;
+      const uint64_t offset = tdo_aif_get_sig_offset(buf_);
 
-      size  = tdo_aif_get_sig_offset(buf_);
-      size += tdo_aif_get_sig_size(buf_);
-      if(size < size_)
+      if((offset < TDO_AIF_HEADER_SIZE) ||
+         ((offset + tdo_aif_get_sig_size(buf_)) != size_))
         return false;
     }
 
@@ -545,7 +547,7 @@ tdo_aif_print_signature(FILE *output_,
     {
       for(uint8_t *p = &buf[offset], *e = p + size; p < e;)
         {
-          for(uint32_t i = 0; i < 16; i++, p++)
+          for(uint32_t i = 0; (i < 16) && (p < e); i++, p++)
             fprintf(output_,"%.2x",*p);
           fprintf(output_,"\n             ");
         }

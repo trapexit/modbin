@@ -8,10 +8,10 @@ import sys
 import tempfile
 import time
 
-from workspace_test import WORKSPACE_FIELD, make_image, word
+from workspace_test import HEADER_BYTES, WORKSPACE_FIELD, make_image, word
 
 
-def run_cli(command, image, *options):
+def run_cli(command, image, *options, expect=0):
     environment = dict(os.environ, TZ="UTC", LC_ALL="C")
     environment["UBSAN_OPTIONS"] = environment.get("UBSAN_OPTIONS", "") + ":halt_on_error=1"
     with tempfile.TemporaryDirectory(prefix="modbin-header-") as temporary:
@@ -24,7 +24,9 @@ def run_cli(command, image, *options):
             text=True,
             env=environment,
         )
-        assert result.returncode == 0, result
+        assert result.returncode == expect, result
+        if expect != 0:
+            return None, result.stderr
         return target.read_bytes(), result.stdout
 
 
@@ -73,6 +75,35 @@ def check_marker(command, image):
     assert word(named, WORKSPACE_FIELD) == 0x41ABCDEF, hex(word(named, WORKSPACE_FIELD))
     reset, _ = run_cli(command, named, "--reset")
     assert word(reset, WORKSPACE_FIELD) == 0x01ABCDEF, hex(word(reset, WORKSPACE_FIELD))
+
+
+def signed(image, offset, size, trailer):
+    fixture = image.copy() + trailer
+    fixture[0xB0:0xB8] = offset.to_bytes(4, "big") + size.to_bytes(4, "big")
+    return fixture
+
+
+def check_signature_bounds(command, image):
+    end = len(image)
+    for label, offset, size, trailer in (
+        ("past end", end - 16, 64, b""),
+        ("in header", 8, end + 56, bytes(64)),
+        ("no offset", 0, 64, bytes(64)),
+        ("trailing data", end, 64, bytes(65)),
+        ("size wraps", end, 0xFFFFFFFF, bytes(64)),
+    ):
+        _, errors = run_cli(command, signed(image, offset, size, trailer), expect=1)
+        assert "does not appear to be a valid AIF file" in errors, (label, errors)
+
+    # A signature shorter than a display row prints only its own bytes.
+    fixture = signed(image, end, 20, bytes(range(1, 21)))
+    _, display = run_cli(command, fixture)
+    lines = display.splitlines()
+    first = lines.index("  signature: " + bytes(range(1, 17)).hex())
+    assert lines[first + 1].strip() == bytes(range(17, 21)).hex(), display
+
+    reset, _ = run_cli(command, fixture, "--reset")
+    assert bytes(reset[HEADER_BYTES:]) == bytes(image[HEADER_BYTES:]), len(reset)
 
 
 def check_flags(command, image):
@@ -130,6 +161,7 @@ def main():
     check_flags(command, image)
     check_unsigned_fields(command, image)
     check_name(command, image)
+    check_signature_bounds(command, image)
 
 
 if __name__ == "__main__":

@@ -106,7 +106,8 @@ tdo_aif_sign(void           **buf_,
   if(tdo_aif_has_sig(buf))
     {
       fprintf(stderr,"WARNING: file already has signature. Ignoring.\n");
-      size -= RSA512_SIG_SIZE;
+      // tdo_aif_is_aif() guarantees the old signature runs to the end of the file.
+      size = tdo_aif_get_sig_offset(buf);
       tdo_aif_set_sig_size(buf,0);
     }
 

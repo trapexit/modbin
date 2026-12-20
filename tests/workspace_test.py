@@ -161,6 +161,14 @@ def main():
         )
         check_signed(actual, image, 0xFFFFFFFF, "3do", context)
 
+        # Re-signing drops the old signature at its recorded offset, whatever its size.
+        short = bytearray(image) + bytes(32)
+        short[SIGNATURE_OFFSET_FIELD : SIGNATURE_OFFSET_FIELD + 8] = (
+            len(image).to_bytes(4, "big") + (32).to_bytes(4, "big")
+        )
+        actual, context = run_cli(command, directory, bytes(short), ["--sign=app"], "short-signature")
+        check_signed(actual, image, 0x40000000 | INITIAL_WORKSPACE, "app", context)
+
 
 if __name__ == "__main__":
     main()
