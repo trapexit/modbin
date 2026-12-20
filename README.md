@@ -171,6 +171,34 @@ Linux and Windows tool directories above. `DESTDIR` can stage the installation
 without changing the active devkit, for example
 `make install-release DESTDIR=/tmp/stage`.
 
+### GitHub releases
+
+Commit the version bump and all build inputs, then run:
+
+```sh
+$ tools/release-to-github
+```
+
+The script runs `make test`, builds all four binaries with `make release`, uses
+`MODBIN_VERSION` in `src/main.c` as the tag (for example, `1.5.0`), pushes that
+tag, and uploads a GitHub draft release titled `modbin v1.5.0` with generated
+notes and the four binaries. A missing local tag is fetched from the remote if
+it exists there, otherwise created as an annotated tag. Existing local or
+remote tags are accepted only if they point to the source commit; the script
+never overwrites tags. It stops before testing if GitHub already has a release
+or draft for the tag.
+
+Review the draft's notes and assets before publishing. To test, build, upload,
+and immediately publish as the latest release instead:
+
+```sh
+$ tools/release-to-github --publish
+```
+
+This requires an authenticated GitHub CLI (`gh auth login`) in addition to the
+build and test prerequisites above. `REMOTE` selects the Git remote whose push
+URL names the GitHub repository (default: `origin`).
+
 ### Vendored arithmetic
 
 RSA signing uses the five core files from
